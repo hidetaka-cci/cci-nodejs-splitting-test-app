@@ -1,0 +1,60 @@
+version: 2.1
+
+jobs:
+  test:
+    docker:
+      - image: cimg/node:20.0
+    parallelism: 4
+    steps:
+      - checkout
+      - restore_cache:
+          keys:
+            - v1-dependencies-{{ checksum "package.json" }}
+            - v1-dependencies-
+      - run:
+          name: Install dependencies
+          command: npm ci
+      - save_cache:
+          paths:
+            - node_modules
+          key: v1-dependencies-{{ checksum "package.json" }}
+      - run:
+          name: Prepare test results directory
+          command: mkdir -p test-results
+      - run:
+          name: Split tests by timings
+          command: |
+            # テストファイルをタイミングデータに基づいて分割
+            TESTFILES=$(circleci tests glob "**/*.test.{js,ts}" "**/*.spec.{js,ts}" "**/__tests__/**/*.{js,ts}" | circleci tests split --split-by=timings)
+            echo "Running tests: $TESTFILES"
+            echo "$TESTFILES" | tr ' ' '\n' > /tmp/testfiles.txt
+            # 環境変数としても設定（テストフレームワークによってはこちらを使用）
+            echo "export TESTFILES=\"$TESTFILES\"" >> $BASH_ENV
+      - run:
+          name: Run tests
+          command: |
+            # 分割されたテストファイルを実行
+            if [ -s /tmp/testfiles.txt ]; then
+              # テストフレームワークに応じて実行方法を変更可能
+              # Jest/Vitestの場合: npm test -- $(cat /tmp/testfiles.txt | tr '\n' ' ')
+              # Mochaの場合: npx mocha $(cat /tmp/testfiles.txt | tr '\n' ' ')
+              npm test -- $(cat /tmp/testfiles.txt | tr '\n' ' ')
+            else
+              echo "No tests to run in this container"
+              # 空のJUnitファイルを作成（エラー回避）
+              echo '<?xml version="1.0" encoding="UTF-8"?><testsuites></testsuites>' > test-results/junit.xml
+            fi
+          environment:
+            JUNIT_REPORT_PATH: test-results/junit.xml
+      - store_test_results:
+          path: test-results
+      - store_artifacts:
+          path: test-results
+          when: always
+
+workflows:
+  version: 2
+  test-workflow:
+    jobs:
+      - test
+
