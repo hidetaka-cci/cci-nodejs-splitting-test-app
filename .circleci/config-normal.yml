@@ -1,11 +1,16 @@
 version: 2.1
 
+orbs:
+  aws-cli: circleci/aws-cli@4.1.0
+
 jobs:
   test:
     docker:
       - image: cimg/node:20.0
     steps:
       - checkout
+      - aws-cli/setup:
+          role_arn: arn:aws:iam::992382483259:role/cci-hidetaka-oidc-role
       - restore_cache:
           keys:
             - v1-dependencies-{{ checksum "package.json" }}

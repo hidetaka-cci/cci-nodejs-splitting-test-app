@@ -46,6 +46,7 @@ cp .circleci/config-normal.yml .circleci/config.yml
 | Test Splitting | なし | `--split-by=timings` |
 | 実行時間 | 8-10分 | 2-3分 |
 | Timing Data | 保存 | 保存（必須） |
+| AWS認証 | OIDC（aws-cli orb） | OIDC（aws-cli orb） |
 
 ## 前提条件
 
@@ -129,4 +130,40 @@ cp .circleci/config-normal.yml .circleci/config.yml
 3. **空のテストセット**
    - 分割により、特定のコンテナにテストが割り当てられない場合があります
    - その場合は「No tests to run in this container」と表示され、正常終了します
+
+## AWS認証（OIDC）
+
+両方の設定ファイルでは、**OIDC（OpenID Connect）認証**を使用してAWSと連携しています。
+
+### セキュリティ上の利点
+- ✅ **アクセスキー/シークレットキー不要**: 長期有効な認証情報を保存する必要がありません
+- ✅ **一時的な認証情報**: 各CI/CD実行ごとに一時的な認証情報が自動生成されます
+- ✅ **ロールベースアクセス**: IAMロールベースで権限を管理できます
+
+### 設定内容
+- **Orb**: `circleci/aws-cli@4.1.0`
+- **IAMロールARN**: `arn:aws:iam::992382483259:role/cci-hidetaka-oidc-role`
+- **認証方法**: `aws-cli/setup`ステップでOIDC認証を自動設定
+
+### 前提条件
+1. **CircleCI側の設定**
+   - CircleCIプロジェクトでOIDCプロバイダーが設定されている必要があります
+   - 詳細: [CircleCI OIDC Provider設定](https://circleci.com/docs/openid-connect-tokens/)
+
+2. **AWS側の設定**
+   - IAMロール `cci-hidetaka-oidc-role` が存在し、適切な信頼ポリシーが設定されている必要があります
+   - 信頼ポリシーでCircleCIのOIDCプロバイダーからのAssumeRoleを許可する必要があります
+
+### 使用方法
+設定ファイル内で `aws-cli/setup` ステップが実行されると、自動的にAWS認証が設定されます。
+その後、`aws` コマンドを実行する際に、追加の認証設定は不要です。
+
+```yaml
+- aws-cli/setup:
+    role_arn: arn:aws:iam::992382483259:role/cci-hidetaka-oidc-role
+```
+
+### トラブルシューティング
+- OIDC認証が失敗する場合、IAMロールの信頼ポリシーを確認してください
+- CircleCIプロジェクトでOIDCプロバイダーが有効になっているか確認してください
 
